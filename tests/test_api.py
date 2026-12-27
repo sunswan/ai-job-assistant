@@ -59,3 +59,21 @@ def test_ingest_extract_and_filter(client, monkeypatch):
     by_skill = client.get("/vacancies", params={"skill": "fastapi"}).json()
     assert len(by_skill) == 2
     assert by_skill[0]["seniority"] == "junior"
+
+
+class BrokenScraper(BaseScraper):
+    """Імітує недоступний сайт."""
+
+    source = "broken"
+
+    def fetch(self, category: str = "Python", limit: int = 50) -> list[RawVacancy]:
+        raise ConnectionError("site is down")
+
+
+def test_ingest_all_survives_broken_source(client, monkeypatch):
+    monkeypatch.setattr("app.api.vacancies.SCRAPERS", {"fake": FakeScraper, "broken": BrokenScraper})
+    r = client.post("/vacancies/ingest-all")
+    assert r.json() == [
+        {"source": "fake", "fetched": 2, "new": 2},
+        {"source": "broken", "fetched": 0, "new": 0},
+    ]
