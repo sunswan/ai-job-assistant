@@ -48,7 +48,7 @@ class DouScraper(BaseScraper):
 
     @staticmethod
     def _parse_entry(entry) -> RawVacancy | None:
-        url = entry.get("link", "")
+        url = entry.get("link", "").split("?")[0]  # прибираємо utm-мітки
         match = re.search(r"/vacancies/(\d+)", url)
         if not match:
             return None
