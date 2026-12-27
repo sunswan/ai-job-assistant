@@ -23,7 +23,30 @@ def ingest(
     if scraper_cls is None:
         raise HTTPException(400, f"Невідоме джерело '{source}'. Доступні: {list(SCRAPERS)}")
 
-    raw_vacancies = scraper_cls().fetch(category=category, limit=limit)
+    return _ingest_from(source, category, limit, db)
+
+
+@router.post("/ingest-all", response_model=list[IngestResult])
+def ingest_all(
+    category: str = Query("Python", description="Категорія (однакова для всіх сайтів)"),
+    limit: int = Query(10, ge=1, le=200, description="Ліміт для КОЖНОГО джерела"),
+    db: Session = Depends(get_db),
+):
+    """Збирає вакансії з усіх джерел по черзі.
+    Якщо один сайт недоступний, решта все одно обробляються."""
+    results = []
+    for source in SCRAPERS:
+        try:
+            results.append(_ingest_from(source, category, limit, db))
+        except Exception:
+            db.rollback()
+            results.append(IngestResult(source=source, fetched=0, new=0))
+    return results
+
+
+def _ingest_from(source: str, category: str, limit: int, db: Session) -> IngestResult:
+    """Спільна логіка: зібрати вакансії з одного джерела і зберегти нові."""
+    raw_vacancies = SCRAPERS[source]().fetch(category=category, limit=limit)
 
     new = 0
     for raw in raw_vacancies:
